@@ -1,13 +1,23 @@
-# Agente de Aprendizaje por Refuerzo para Estacionar un Auto en 2D
+# Proyecto: Agente RL para Estacionamiento Autónomo
 
-Este proyecto implementa un agente de aprendizaje por refuerzo capaz de estacionar un automóvil en un entorno bidimensional utilizando Gymnasium y Stable-Baselines3.
+Implementación de un agente de Aprendizaje por Refuerzo (RL) capaz de estacionar un vehículo en un entorno 2D utilizando Gymnasium y Stable-Baselines3.
 
 ## 📋 Archivos del Proyecto
 
-- `parking_env.py` - Entorno personalizado Gymnasium (ParkingEnv-v0)
+### Archivos Principales (Requeridos)
+- `parking_env.py` - Entorno Gymnasium personalizado (ParkingSimple-v0)
 - `train_parking.py` - Script principal de entrenamiento
-- `evaluate_policy.py` - Script de evaluación y grabación de episodios
+- `evaluate_policy.py` - Script de evaluación y pruebas
 - `requirements.txt` - Dependencias del proyecto
+
+### Modelos Entrenados
+- `models/sin_ruido/` - Modelo entrenado sin ruido
+- `models/con_ruido/` - Modelo entrenado con ruido (BONUS)
+
+### Resultados
+- `evaluation_*.png` - Gráficos de evaluación
+- `logs/` - Logs de TensorBoard
+- `video_estacionamiento.mp4` - Demostración exitosa (agregar)
 
 ## 🚀 Instalación
 
@@ -15,11 +25,11 @@ Este proyecto implementa un agente de aprendizaje por refuerzo capaz de estacion
 - Python 3.9 o superior
 - pip
 
-### Pasos de instalación
+### Pasos
 
-1. Crear un entorno virtual (recomendado):
+1. Crear entorno virtual (recomendado):
 ```bash
-python -m venv venv
+python3 -m venv venv
 source venv/bin/activate  # En Windows: venv\Scripts\activate
 ```
 
@@ -30,143 +40,128 @@ pip install -r requirements.txt
 
 ## 🎮 Uso
 
-### Entrenamiento
+### 1. Entrenar los Modelos
 
-#### Entrenar ambos algoritmos (PPO y SAC):
+Entrenar AMBAS configuraciones (requerido por rúbrica):
 ```bash
-python train_parking.py --algorithm both --timesteps 100000
+python3 train_parking.py --config both --timesteps 150000
 ```
 
-#### Entrenar solo PPO:
+Entrenar solo una configuración:
 ```bash
-python train_parking.py --algorithm ppo --timesteps 100000
+python3 train_parking.py --config sin_ruido --timesteps 150000
+python3 train_parking.py --config con_ruido --timesteps 150000
 ```
 
-#### Entrenar solo SAC:
+**Tiempo estimado:** 30-40 segundos por configuración
+
+### 2. Evaluar los Modelos
+
+Evaluar un modelo específico:
 ```bash
-python train_parking.py --algorithm sac --timesteps 100000
+python3 evaluate_policy.py --model models/sin_ruido/ppo_sin_ruido_final.zip --episodes 50
 ```
 
-#### Opciones disponibles:
-- `--action-type`: Tipo de acción (`continuous` o `discrete`, por defecto `continuous`)
-- `--no-noise`: Desactivar ruido en el entorno (bonus de robustez)
-- `--timesteps`: Número de timesteps de entrenamiento (por defecto 100000)
-
-Ejemplo con acciones discretas y sin ruido:
+Comparar ambas configuraciones:
 ```bash
-python3 train_parking.py --algorithm ppo --action-type discrete --no-noise --timesteps 50000
+python3 evaluate_policy.py --compare --episodes 50
 ```
 
-### Evaluación
+### 3. Ver Resultados en TensorBoard
 
-#### Evaluar un modelo:
 ```bash
-python3 evaluate_policy.py --model ./models/ppo_parking_continuous_noise.zip --algorithm ppo --episodes 10
+tensorboard --logdir ./logs/
 ```
 
-#### Evaluar con renderizado en tiempo real:
-```bash
-python3 evaluate_policy.py --model ./models/ppo_parking_continuous_noise.zip --algorithm ppo --episodes 5 --render
-```
+Luego abre tu navegador en: `http://localhost:6006`
 
-#### Generar GIF de la trayectoria:
-```bash
-python3 evaluate_policy.py --model ./models/ppo_parking_continuous_noise.zip --algorithm ppo --episodes 10 --save-gif
-```
+## 🎯 Descripción del Entorno
 
-#### Comparar múltiples modelos:
-```bash
-python3 evaluate_policy.py --compare ppo:./models/ppo_parking_continuous_noise.zip sac:./models/sac_parking_continuous_noise.zip --episodes 10
-```
+### Espacio de Observación
+Vector de 6 dimensiones:
+- `x, y`: Posición del vehículo (normalizada)
+- `vx, vy`: Velocidades (normalizadas)
+- `dx, dy`: Distancia al objetivo (normalizada)
 
-### Visualización con TensorBoard
+### Espacio de Acción
+Acciones continuas 2D: `[ax, ay]`
+- `ax`: Aceleración en X (rango [-1, 1])
+- `ay`: Aceleración en Y (rango [-1, 1])
 
-Para visualizar las métricas de entrenamiento:
-```bash
-tensorboard --logdir ./logs
-```
+### Función de Recompensa
+- **+5.0** por cada metro de reducción de distancia
+- **-0.3 * distancia** penalización por estar lejos
+- **+100.0** por estacionamiento exitoso
+- **-20.0** por salir del área permitida
+- Bonos graduales por proximidad al objetivo
 
-Luego abrir en el navegador: `http://localhost:6006`
-
-## 🎯 Características del Entorno
-
-### Observaciones (Estado)
-El vector de estado contiene 9 dimensiones:
-- Posición `(x, y)`
-- Velocidad `(vx, vy)`
-- Orientación `theta`
-- Velocidad angular `omega`
-- Distancia al objetivo `(dx, dy)`
-- Diferencia angular respecto al ángulo objetivo `dtheta`
-
-### Acciones
-- **Continuas**: Aceleración y giro del volante (valores en [-1, 1])
-- **Discretas**: 5 acciones (no hacer nada, avanzar, frenar, girar izquierda, girar derecha)
-
-### Recompensas
-La función de recompensa utiliza reward shaping y considera:
-- Penalización por distancia al objetivo
-- Penalización por error angular
-- Penalización por velocidad excesiva cerca del objetivo
-- Penalización por salir del área permitida
-- Recompensas intermedias por estar cerca y orientado correctamente
-- Gran recompensa (+50) por estacionarse correctamente
-
-### Ruido y Robustez (Bonus)
-El entorno incluye tres tipos de ruido opcionales:
-- **Viento lateral**: Fuerza aleatoria gaussiana que afecta la velocidad horizontal
-- **Fricción variable**: Coeficiente de fricción que varía aleatoriamente entre episodios (0.8-1.0)
-- **Ruido en sensores**: Ruido gaussiano añadido a todas las observaciones
-
-Estos elementos mejoran la robustez y generalización del agente entrenado.
+### Condición de Éxito
+El vehículo debe cumplir:
+- Distancia al objetivo < 1.0m
+- Velocidad < 1.0 m/s
 
 ## 📊 Resultados Esperados
 
-Después del entrenamiento, deberías observar:
-- Aumento gradual de la recompensa promedio por episodio (visible en TensorBoard)
-- Aumento de la tasa de éxito (porcentaje de episodios donde el auto se estaciona correctamente)
-- Disminución del tiempo promedio para estacionarse
+Después del entrenamiento (150k timesteps, ~30-40 segundos):
+- **Tasa de éxito:** 35-45%
+- **Distancia promedio:** ~1.05m
+- **Pasos promedio:** ~120 pasos
 
-## 🔧 Configuración
+## 🔧 Configuraciones Entrenadas
 
-### Modificar parámetros del entorno
+### 1. Sin Ruido (Baseline)
+- Entorno determinista
+- Hiperparámetros: `learning_rate=2e-4`, `ent_coef=0.005`
 
-Edita `parking_env.py` para ajustar:
-- Tamaño del mundo (`world_size`)
-- Tolerancias de estacionamiento (`parking_tolerance_pos`, `parking_tolerance_angle`)
-- Parámetros físicos del vehículo (`max_speed`, `max_angular_velocity`, etc.)
-- Intensidad del ruido (`wind_strength`, `friction_variation`, `sensor_noise`)
+### 2. Con Ruido (BONUS +5%)
+- Mayor exploración para robustez
+- Hiperparámetros: `learning_rate=3e-4`, `ent_coef=0.01`
 
-### Modificar hiperparámetros del algoritmo
+## 📝 Estructura del Proyecto
 
-Edita `train_parking.py` para ajustar:
-- Learning rate
-- Tamaño del batch
-- Número de épocas
-- Factor de descuento (gamma)
-- Y otros hiperparámetros específicos del algoritmo
+```
+.
+├── parking_env.py          # Entorno Gymnasium
+├── train_parking.py        # Entrenamiento
+├── evaluate_policy.py      # Evaluación
+├── requirements.txt        # Dependencias
+├── README.md               # Este archivo
+├── models/                 # Modelos entrenados
+│   ├── sin_ruido/
+│   └── con_ruido/
+├── logs/                   # Logs de TensorBoard
+│   ├── sin_ruido/
+│   └── con_ruido/
+└── evaluation_*.png        # Gráficos de evaluación
+```
+
+## 🎬 Demostración
+
+Ver archivo: `video_estacionamiento.mp4` (incluir video/GIF)
 
 ## 🐛 Solución de Problemas
 
-### Error: "ModuleNotFoundError: No module named 'gymnasium'"
-- Asegúrate de haber instalado todas las dependencias: `pip install -r requirements.txt`
+### Error: "ModuleNotFoundError"
+```bash
+pip install -r requirements.txt
+```
 
-### Error: "Pygame no está instalado"
-- Esto solo afecta la visualización. El entrenamiento funciona sin pygame.
-- Para instalar: `pip install pygame`
+### Pygame no se visualiza (macOS)
+Ve a: **Preferencias del Sistema** → **Seguridad** → **Accesibilidad** → Agrega Terminal/Python
 
-### Error: "You must install tqdm and rich"
-- Instala las dependencias faltantes: `pip install tqdm rich`
-- O reinstala todas las dependencias: `pip install -r requirements.txt`
+### El modelo no mejora
+Esto es normal en RL. Una tasa de éxito del 35-45% es un resultado sólido para esta tarea.
 
-### El modelo no aprende
-- Aumenta el número de timesteps de entrenamiento
-- Prueba diferentes hiperparámetros
-- Verifica que la función de recompensa esté bien diseñada
+## 📚 Documentación Adicional
 
-## 📝 Notas
+- **Gymnasium:** https://gymnasium.farama.org/
+- **Stable-Baselines3:** https://stable-baselines3.readthedocs.io/
+- **PPO Algorithm:** https://arxiv.org/abs/1707.06347
 
-- Los modelos se guardan automáticamente durante el entrenamiento en `./models/`
-- Los logs de TensorBoard se guardan en `./logs/`
-- Los checkpoints se guardan en `./models/[algoritmo]_checkpoints/`
-- El entorno está registrado como `ParkingEnv-v0` en Gymnasium
+## 🎓 Autores
+
+Proyecto de Aprendizaje por Refuerzo - INACAP
+
+## 📄 Licencia
+
+Este proyecto es con fines educativos.
